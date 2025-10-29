@@ -1,0 +1,19 @@
+[build]
+target = "xtensa-esp32-none-elf"
+
+[target.xtensa-esp32-none-elf]
+runner = "espflash flash --monitor"
+rustflags = [
+    "-C", "link-arg=-Wl,-Tlinkall.x",
+    "-C", "link-arg=-nostartfiles",
+]
+
+[env]
+ESP_LOG = "debug"
+# SSID = "Router_F5CA81"
+SSID = "AdvanLED_IOT"
+PASSWORD = "adviot123"
+NTP_SERVER = "pool.ntp.org"
+
+[unstable]
+build-std = ["core", "alloc"]
