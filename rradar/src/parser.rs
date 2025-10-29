@@ -17,9 +17,10 @@ impl core::fmt::Display for Frame {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         write!(
             f,
-            "{} | {:<12?} | {}",
-            self.timestamp.microsecond(),
-            self.msg_id,
+            "{:>29} | {:<13} | {:02X} | {}",
+            self.timestamp.timestamp(),
+            format!("{:?}", self.msg_id),
+            Into::<u16>::into(self.msg_id),
             self.payload.map(|v| format!("{:02X}", v)).join(" "),
         )
     }

@@ -4,7 +4,7 @@ pub const MSGID_LEN: usize = 2;
 pub const FRAME_LEN: usize = MSGID_LEN + BODY_LEN + 4;
 pub const BODY_LEN: usize = 8;
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Copy, Clone)]
 pub enum MsgId {
     RadarStatus,
     TargetInfo,

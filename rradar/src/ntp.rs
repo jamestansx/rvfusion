@@ -4,7 +4,6 @@ use embassy_net::{
     dns::DnsQueryType,
     udp::{PacketMetadata, UdpSocket},
 };
-use embassy_time::{Duration, Timer};
 use esp_hal::rtc_cntl::Rtc;
 use esp_println::println;
 use sntpc::{NtpContext, NtpTimestampGenerator, get_time};
@@ -37,7 +36,7 @@ impl NtpTimestampGenerator for Timestamp<'_> {
 }
 
 pub async fn init_ntp(
-    spawner: embassy_executor::Spawner,
+    _spawner: embassy_executor::Spawner,
     stack: embassy_net::Stack<'static>,
     rtc: &'static Rtc<'static>,
 ) {
@@ -54,10 +53,12 @@ pub async fn init_ntp(
 
     socket.bind(123).unwrap();
 
-    spawner.spawn(sync_time(ntp_addrs[0], socket, rtc)).ok();
+    sync_time(ntp_addrs[0], socket, rtc).await;
 }
 
-#[embassy_executor::task]
+// FIXME: radar reader task seems to lock the thread, thus sometimes
+// sync time task is randomly locked out. Just run it in the beginning of
+// startup once for now.
 async fn sync_time(
     ntp_address: embassy_net::IpAddress,
     socket: UdpSocket<'static>,
@@ -65,29 +66,25 @@ async fn sync_time(
 ) {
     let addr: IpAddr = ntp_address.into();
 
-    loop {
-        let result = get_time(
-            SocketAddr::from((addr, 123)),
-            &socket,
-            NtpContext::new(Timestamp {
-                rtc: &rtc,
-                current_time_us: 0,
-            }),
-        )
+    let result = get_time(
+        SocketAddr::from((addr, 123)),
+        &socket,
+        NtpContext::new(Timestamp {
+            rtc: &rtc,
+            current_time_us: 0,
+        }),
+    )
         .await;
 
-        match result {
-            Ok(time) => {
-                rtc.set_current_time_us(
-                    (time.sec() as u64 * USEC_IN_SEC)
-                        + ((time.sec_fraction() as u64 * USEC_IN_SEC) >> 32),
-                );
-            }
-            Err(e) => {
-                println!("Error getting time: {e:?}");
-            }
+    match result {
+        Ok(time) => {
+            rtc.set_current_time_us(
+                (time.sec() as u64 * USEC_IN_SEC)
+                + ((time.sec_fraction() as u64 * USEC_IN_SEC) >> 32),
+            );
         }
-
-        Timer::after(Duration::from_secs(10)).await;
+        Err(e) => {
+            println!("Error getting time: {e:?}");
+        }
     }
 }
