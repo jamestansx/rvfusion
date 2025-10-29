@@ -1,14 +1,11 @@
- use alloc::format;
 
-use esp_hal::{
-    Async,
-    uart::Uart,
-    rtc_cntl::Rtc,
-};
+use alloc::format;
+
+use esp_hal::{Async, rtc_cntl::Rtc, uart::Uart};
 use jiff::Timestamp;
 
-use crate::mr62::*;
 use crate::TIMEZONE;
+use crate::mr62::*;
 
 pub struct Frame {
     pub timestamp: jiff::Zoned,
@@ -128,10 +125,7 @@ impl FrameParser {
 }
 
 #[embassy_executor::task]
-pub async fn radar_reader(
-    mut uart: Uart<'static, Async>,
-    rtc: &'static Rtc<'static>,
-) {
+pub async fn radar_reader(mut uart: Uart<'static, Async>, rtc: &'static Rtc<'static>) {
     let mut buf = [0u8; 1];
     loop {
         let mut parser = FrameParser::new();
@@ -144,10 +138,7 @@ pub async fn radar_reader(
             }
 
             if let ParseState::Finished = parser.parse(buf[0]) {
-                esp_println::println!(
-                    "{}",
-                    parser.get_parsed_data(rtc.current_time_us()).unwrap()
-                );
+                esp_println::println!("{}", parser.get_parsed_data(rtc.current_time_us()).unwrap());
                 break;
             }
         }

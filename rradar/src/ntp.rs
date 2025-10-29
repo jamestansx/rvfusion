@@ -1,28 +1,15 @@
-use core::net::{
-    IpAddr,
-    SocketAddr,
-};
+use core::net::{IpAddr, SocketAddr};
 
 use embassy_net::{
     dns::DnsQueryType,
-    udp::{
-        PacketMetadata,
-        UdpSocket,
-    },
+    udp::{PacketMetadata, UdpSocket},
 };
 use embassy_time::{Duration, Timer};
 use esp_hal::rtc_cntl::Rtc;
 use esp_println::println;
-use sntpc::{
-    get_time,
-    NtpContext,
-    NtpTimestampGenerator,
-};
+use sntpc::{NtpContext, NtpTimestampGenerator, get_time};
 
-use crate::{
-    NTP_SERVER,
-    mk_static,
-};
+use crate::{NTP_SERVER, mk_static};
 
 /// Microseconds in a second
 const USEC_IN_SEC: u64 = 1_000_000;
@@ -87,13 +74,13 @@ async fn sync_time(
                 current_time_us: 0,
             }),
         )
-            .await;
+        .await;
 
         match result {
             Ok(time) => {
                 rtc.set_current_time_us(
                     (time.sec() as u64 * USEC_IN_SEC)
-                    + ((time.sec_fraction() as u64 * USEC_IN_SEC) >> 32),
+                        + ((time.sec_fraction() as u64 * USEC_IN_SEC) >> 32),
                 );
             }
             Err(e) => {

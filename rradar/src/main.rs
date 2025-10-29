@@ -4,10 +4,7 @@
 extern crate alloc;
 
 use embassy_executor::Spawner;
-use embassy_sync::{
-    blocking_mutex::raw::CriticalSectionRawMutex,
-    signal::Signal,
-};
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, signal::Signal};
 use esp_alloc as _;
 use esp_backtrace as _;
 use esp_hal::{
@@ -23,8 +20,8 @@ use crate::ntp::*;
 use crate::parser::*;
 use crate::wifi::*;
 
-mod ntp;
 mod mr62;
+mod ntp;
 mod parser;
 mod wifi;
 

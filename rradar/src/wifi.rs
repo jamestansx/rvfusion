@@ -14,8 +14,7 @@ pub async fn init_wifi(
     rng: Rng,
 ) -> embassy_net::Stack<'static> {
     let radio = &*mk_static!(esp_radio::Controller<'static>, esp_radio::init().unwrap());
-    let (controller, interfaces) =
-        esp_radio::wifi::new(radio, wifi, Default::default()).unwrap();
+    let (controller, interfaces) = esp_radio::wifi::new(radio, wifi, Default::default()).unwrap();
 
     let device = interfaces.sta;
     let config = embassy_net::Config::dhcpv4(Default::default());
