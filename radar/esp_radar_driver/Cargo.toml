@@ -1,16 +1,16 @@
 [package]
 name = "esp-mr62"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 
 [dependencies]
 esp-alloc     = { version = "0.9.0", features = ["esp32", "internal-heap-stats"] }
 esp-backtrace = { version = "0.18.0", features = ["esp32", "panic-handler", "println"] }
-esp-bootloader-esp-idf = { version = "0.3.0", features = ["esp32"] }
-esp-hal       = { version = "=1.0.0-rc.1", features = ["esp32", "unstable"] }
+esp-bootloader-esp-idf = { version = "0.4.0", features = ["esp32"] }
+esp-hal       = { version = "1.0.0", features = ["esp32", "unstable"] }
 esp-println   = { version = "0.16.0", features = ["esp32", "log-04"] }
-esp-radio     = { version = "0.16.0", features = ["esp32", "wifi", "esp-now", "unstable", "esp-alloc"] }
-esp-rtos      = { version = "^0.1.0", features = ["esp32", "embassy", "esp-radio", "esp-alloc"] }
+esp-radio     = { version = "0.17.0", features = ["esp32", "wifi", "esp-now", "unstable", "esp-alloc"] }
+esp-rtos      = { version = "0.2.0", features = ["esp32", "embassy", "esp-radio", "esp-alloc"] }
 embassy-executor  = "0.9.1"
 embedded-io-async = "0.7.0"
 embassy-net       = { version = "0.7.1", features = ["udp", "tcp", "proto-ipv4", "dhcpv4", "dns"] }
