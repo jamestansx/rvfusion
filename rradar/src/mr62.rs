@@ -9,6 +9,7 @@ pub enum MsgId {
     RadarStatus,
     TargetInfo,
     TargetStatus,
+    WriteCmd(u16),
 }
 
 impl From<u16> for MsgId {
@@ -17,7 +18,7 @@ impl From<u16> for MsgId {
             0x60A => MsgId::RadarStatus,
             0x70B => MsgId::TargetStatus,
             0x70C => MsgId::TargetInfo,
-            _ => unreachable!(),
+            s => MsgId::WriteCmd(s),
         }
     }
 }
@@ -28,6 +29,7 @@ impl From<MsgId> for u16 {
             MsgId::RadarStatus => 0x60A,
             MsgId::TargetStatus => 0x70B,
             MsgId::TargetInfo => 0x70C,
+            MsgId::WriteCmd(s) => s,
         }
     }
 }

@@ -90,11 +90,7 @@ impl FrameParser {
                 } else {
                     self.msgid |= (byte as u16) << 8;
 
-                    self.state = if MsgId::try_from(self.msgid).is_ok() {
-                        ParseState::Payload(0)
-                    } else {
-                        ParseState::Start
-                    };
+                    self.state = ParseState::Payload(0);
                 }
             }
             ParseState::Payload(ref mut idx) => {
