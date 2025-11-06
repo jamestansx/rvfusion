@@ -50,7 +50,14 @@ async fn main(spawner: Spawner) {
     let pp = esp_hal::init(config);
 
     let timg0 = TimerGroup::new(pp.TIMG0);
-    esp_rtos::start(timg0.timer0);
+    #[cfg(feature = "esp32c3")]
+    let sw_init = esp_hal::interrupt::software::SoftwareInterruptControl::new(pp.SW_INTERRUPT);
+
+    esp_rtos::start(
+        timg0.timer0,
+        #[cfg(feature = "esp32c3")]
+        sw_init.software_interrupt0,
+    );
 
     let rng = Rng::new();
     let rtc = &*mk_static!(Rtc<'static>, Rtc::new(pp.LPWR));
@@ -58,12 +65,21 @@ async fn main(spawner: Spawner) {
 
     init_ntp(spawner, stack, rtc).await;
 
-    let (tx2, rx2) = (pp.GPIO17, pp.GPIO16);
+    cfg_if::cfg_if! {
+        if #[cfg(feature = "esp32")] {
+            let (tx, rx) = (pp.GPIO17, pp.GPIO16);
+            let port = pp.UART2;
+        } else if #[cfg(feature = "esp32c3")] {
+            let (tx, rx) = (pp.GPIO21, pp.GPIO20);
+            let port = pp.UART0;
+        }
+    }
+
     let conf = Config::default().with_baudrate(115200);
-    let uart2 = Uart::new(pp.UART2, conf)
+    let uart2 = Uart::new(port, conf)
         .unwrap()
-        .with_tx(tx2)
-        .with_rx(rx2)
+        .with_tx(tx)
+        .with_rx(rx)
         .into_async();
 
     let signal = mk_static!(
