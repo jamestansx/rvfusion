@@ -113,8 +113,16 @@ impl TargetInfo {
         }
     }
 
-    pub fn coord(&self) -> (f32, f32) {
-        (self.x_coord(), self.y_coord())
+    /// .    x axis 
+    /// .      ^     r
+    /// .      |    #
+    /// .      |   /
+    /// .      |a /
+    /// .      | /
+    /// .    --+-------->y axis
+    /// .    origin
+    pub fn state(&self) -> Vec<f32> {
+        vec![self.x_coord(), self.y_coord(), self.vx(), self.vy()]
     }
 
     pub fn rad(&self) -> f32 {
@@ -129,6 +137,14 @@ impl TargetInfo {
 
     pub fn y_coord(&self) -> f32 {
         self.range * self.rad().sin()
+    }
+
+    pub fn vy(&self) -> f32 {
+        self.velocity * self.rad().sin()
+    }
+
+    pub fn vx(&self) -> f32 {
+        self.velocity * self.rad().cos()
     }
 }
 
