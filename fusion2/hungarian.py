@@ -1,0 +1,93 @@
+import numpy as np
+
+from datetime import timedelta
+from scipy.optimize import linear_sum_assignment
+from scipy.stats import chi2
+
+import radar
+
+def radar_to_measurement(r):
+    return np.array([r.range, r.radian(), r.velocity]).reshape(-1, 1)
+
+def mahalanobis_distance(track, z):
+    # Predicted measurement: z_hat = H * x_prior
+    z_hat = radar.hx(track.kf.x)
+
+    # Innovation
+    y = z.reshape(3, 1) - z_hat  # (dim_z, 1)
+
+    S = track.kf.S
+
+    try:
+        S_inv = np.linalg.inv(S)
+    except np.linalg.LinAlgError:
+        return np.inf  # Avoid crashes if S is singular
+
+    # Mahalanobis squared
+    d2 = float(y.T @ S @ y)
+    return d2
+
+def build_cost_matrix(tracks, radar_measurements, gate_threshold=25.0):
+    M = len(tracks)
+    N = len(radar_measurements)
+
+    cost = np.full((M, N), 1e9)  # initialize with big cost
+
+    for i, trk in enumerate(tracks):
+        # track_pos = trk.kf.x[:2].flatten()  # assuming x, y are the first two states
+        for j, rd in enumerate(radar_measurements):
+            # meas_pos = np.array([rd.x(), rd.y()])
+            z = radar_to_measurement(rd)
+            # dist = np.linalg.norm(track_pos - meas_pos)
+            d2 = mahalanobis_distance(trk, z)
+            # cost[i, j] = dist
+
+            # Apply gating – reject impossible matches
+            if d2 > gate_threshold:
+                cost[i, j] = 1e9  # make it "very expensive"
+            else:
+                cost[i, j] = d2   # smaller = better
+
+    return cost
+
+def associate_tracks(tracks, radar_measurements):
+    if len(tracks) == 0:
+        return [], [], list(range(len(radar_measurements)))
+
+    if len(radar_measurements) == 0:
+        return [], list(range(len(tracks))), []
+
+    # chi-square gating probability
+    dof = 4
+    gate_prob = 0.5
+    gate_threshold = float(chi2.ppf(gate_prob, df=dof))
+
+    # Build cost matrix
+    cost = build_cost_matrix(tracks, radar_measurements, gate_threshold)
+
+    # Solve assignment: returns row_indices, col_indices
+    row_ind, col_ind = linear_sum_assignment(cost)
+
+    assignments = []
+    unassigned_tracks = []
+    unassigned_measurements = []
+
+    # Check matched pairs
+    for r, c in zip(row_ind, col_ind):
+        if cost[r, c] > 1e9:  # This was gated out
+            unassigned_tracks.append(r)
+            unassigned_measurements.append(c)
+        else:
+            assignments.append((r, c))
+
+    # Remaining unassigned tracks
+    for t in range(len(tracks)):
+        if t not in [a[0] for a in assignments]:
+            unassigned_tracks.append(t)
+
+    # Remaining unassigned measurements
+    for m in range(len(radar_measurements)):
+        if m not in [a[1] for a in assignments]:
+            unassigned_measurements.append(m)
+
+    return assignments, unassigned_tracks, unassigned_measurements
