@@ -25,3 +25,5 @@ class CameraTracker(Sort):
         ids = super(CameraTracker, self).update(detections)
 
         self.history[ts] = ids
+
+        return ids

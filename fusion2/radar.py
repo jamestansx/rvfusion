@@ -1,5 +1,6 @@
 import math
 import numpy as np
+import cv2
 
 from filterpy.kalman import ExtendedKalmanFilter
 from filterpy.common import Q_discrete_white_noise
@@ -89,9 +90,14 @@ class RadarTrack:
         return threshold <= (ts - self.time_since_update).total_seconds()
 
     def project_to_pixel(self, x, y):
-        uv = self.H @ np.array([x, y, 1])
-        uv /= uv[2]
-        return int(uv[0]), int(uv[1])
+        # uv = self.H @ np.array([x, y, 1])
+        # uv /= uv[2]
+        # return int(uv[0]), int(uv[1])
+        pt = np.array([[x, y]], dtype=np.float32).reshape(-1,1,2)
+        projected = cv2.perspectiveTransform(pt, self.H)
+        x, y = projected[0,0]
+        return x, y
+
 
     def add_camera_track(self, t, c_meas):
         self.cam_track[t] = c_meas

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import Enum
 
-class Sources(Enum):
+class Source(Enum):
     Vision = 0
     Radar = 1
 
@@ -43,47 +43,60 @@ class Radar:
 
 @dataclass
 class Event:
-    type: Sources
+    type: Source
     data: list[Radar | Camera]
 
 class TimeEvent(dict):
-    ...
+    def __init__(self, *args, **kwargs):
+        self.key_frames = []
+        super(TimeEvent, self).__init__(*args, **kwargs)
 
-def parse_radar_csv(path, ev):
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"Radar CSV not found: {path}")
+    def get_measurements(self, ts, source):
+        return [v.data for v in self[ts] if v.type == source]
 
-    with open(path, "r", newline="") as f:
-        for r in csv.DictReader(f):
-            ts = datetime.fromisoformat(r["timestamp"])
-            range = float(r["range"])
-            azimuth = float(r["azimuth"])
-            velocity = float(r["velocity"])
+    def read_key_frames(self, path):
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Radar CSV not found: {path}")
 
-            meas = Radar(range, azimuth, velocity)
-            event = Event(Sources.Radar, meas)
-            if ts in ev:
-                ev[ts].append(event)
-            else:
-                ev[ts] = [event]
+        with open(path, "r") as f:
+            for line in f.readlines():
+                self.key_frames.append(datetime.fromisoformat(line.strip()))
 
-def parse_cam_csv(path, ev):
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"Radar CSV not found: {path}")
+    def parse_radar_csv(self, path):
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Radar CSV not found: {path}")
 
-    with open(path, "r", newline="") as f:
-        for r in csv.DictReader(f):
-            ts = datetime.fromisoformat(r["timestamp"])
-            id = int(r["track_id"])
-            x = float(r["x"])
-            y = float(r["y"])
-            w = float(r["w"])
-            h = float(r["h"])
-            conf = float(r["confidence"])
+        with open(path, "r", newline="") as f:
+            for r in csv.DictReader(f):
+                ts = datetime.fromisoformat(r["timestamp"])
+                range = float(r["range"])
+                azimuth = float(r["azimuth"])
+                velocity = float(r["velocity"])
 
-            meas = Camera(id, x, y, w, h, conf)
-            event = Event(Sources.Vision, meas)
-            if ts in ev:
-                ev[ts].append(event)
-            else:
-                ev[ts] = [event]
+                meas = Radar(range, azimuth, velocity)
+                event = Event(Source.Radar, meas)
+                if ts in self:
+                    self[ts].append(event)
+                else:
+                    self[ts] = [event]
+
+    def parse_cam_csv(self, path):
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"Radar CSV not found: {path}")
+
+        with open(path, "r", newline="") as f:
+            for r in csv.DictReader(f):
+                ts = datetime.fromisoformat(r["timestamp"])
+                id = int(r["track_id"])
+                x = float(r["x"])
+                y = float(r["y"])
+                w = float(r["w"])
+                h = float(r["h"])
+                conf = float(r["confidence"])
+
+                meas = Camera(id, x, y, w, h, conf)
+                event = Event(Source.Vision, meas)
+                if ts in self:
+                    self[ts].append(event)
+                else:
+                    self[ts] = [event]

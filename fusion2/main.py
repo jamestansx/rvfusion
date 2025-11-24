@@ -7,13 +7,31 @@ import cv2
 
 import matplotlib.pyplot as plt
 
+def create_video_writer(video_cap, output_filename):
+
+    # grab the width, height, and fps of the frames in the video stream.
+    frame_width = int(video_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    frame_height = int(video_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    fps = int(video_cap.get(cv2.CAP_PROP_FPS))
+
+    # initialize the FourCC and a video writer object
+    fourcc = cv2.VideoWriter_fourcc(*'MP4V')
+    writer = cv2.VideoWriter(output_filename, fourcc, fps,
+                             (frame_width, frame_height))
+
+    return writer
+
 def draw_fusion_tracks(ts, frame, tracks, c_meas):
     for trk in tracks:
+        if ts not in trk.cam_track:
+            continue
+        cam = trk.cam_track[ts]
         pos = trk.kf.x
         xg = pos[0, 0]
         yg = pos[1, 0]
 
         u, v = trk.project_to_pixel(xg, yg)
+        u, v = int(u), int(v)
 
         # Draw point
         cv2.circle(frame, (u, v), 6, (0, 255, 0), 2)
@@ -22,33 +40,22 @@ def draw_fusion_tracks(ts, frame, tracks, c_meas):
         cv2.putText(frame, f"ID {trk.id}", (u + 10, v - 10),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
 
-        # if t in trk.cam_track:
-        #     cam = trk.cam_track[t]
-        #     x, y, w, h = cam.x, cam.y, cam.w, cam.h
-        #     x1 = int(x - w/2)
-        #     x2 = int(x + w/2)
-        #     y1 = int(y - h/2)
-        #     y2 = int(y + h/2)
-        #     cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
-        #
-        # Draw history
-        # pts = []
-        # for ts, gx, gy in trk.history:
-        #     hp = fusion.H @ np.array([gx, gy, 1.0])
-        #     if hp[2] != 0:
-        #         pts.append((int(hp[0] / hp[2]), int(hp[1] / hp[2])))
-        #
-        # if len(pts) >= 2:
-        #     cv2.polylines(frame, [np.array(pts)], False, (0, 255, 255), 2)
-
-
-    for cam in c_meas:
-        x, y, w, h = cam.x, cam.y, cam.w, cam.h
-        x1 = int(x - w/2)
-        x2 = int(x + w/2)
-        y1 = int(y - h/2)
-        y2 = int(y + h/2)
+        x1, y1, x2, y2, id = cam
+        # x, y, w, h = cam.x, cam.y, cam.w, cam.h
+        x1 = int(x1)
+        x2 = int(x2)
+        y1 = int(y1)
+        y2 = int(y2)
         cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
+
+    # for cam in c_meas:
+    #     xx = cam.get_state().astype(np.int64)[0]
+    #     # x, y, w, h = cam.x, cam.y, cam.w, cam.h
+    #     # x1 = int(x - w/2)
+    #     # x2 = int(x + w/2)
+    #     # y1 = int(y - h/2)
+    #     # y2 = int(y + h/2)
+    #     cv2.rectangle(frame, (xx[0], xx[1]), (xx[2], xx[3]), (255, 0, 0), 2)
     return frame
 
 def plot_tracks(items):
@@ -67,45 +74,52 @@ def plot_tracks(items):
     plt.show()
 
 
+def pixel_to_world(Hinv, u, v):
+    p = Hinv @ np.array([u, v, 1.0])
+    if abs(p[2]) < 1e-9:
+        return None, None, False
+    p = p / p[2]
+    return float(p[0]), float(p[1]), True
+
 # -- main --
 H = np.load("./homography_new_calibration.npz")["H"]
+H_inv = np.linalg.inv(H)
 VIDEO_PATH = "../fusion/data/2025-11-08T18:04:57.886515/camera_frames.mkv"
 
 rtracker = RadarTracker(H)
 ctracker = CameraTracker()
-# fusion = FusionTracker(H_homography=H,
-#                        pixel_gate=1000.0,
-#                        confirm_hits=100,
-#                        max_missed_frames=1,
-#                        radar_gate_prob=0.5)
 
 cap = cv2.VideoCapture(VIDEO_PATH)
+writer = create_video_writer(cap, "output.mp4")
 
 ev = TimeEvent()
-parse_cam_csv("./cam_tracker.csv", ev)
-parse_radar_csv("./frames_latest.csv", ev)
+ev.parse_cam_csv("./cam_tracker.csv")
+ev.parse_radar_csv("./frames_latest.csv")
+ev.read_key_frames("./frame_dt.txt")
+
+ff = 1
 for t in sorted(ev):
-    r_meas = [v.data for v in ev[t] if v.type == Sources.Radar]
+    r_meas = ev.get_measurements(t, Source.Radar)
+    c_meas = ev.get_measurements(t, Source.Vision)
+
     rtracker.update(t, r_meas)
     radar_tracks = rtracker.active_tracks  # list
 
-    c_meas = [v.data for v in ev[t] if v.type == Sources.Vision]
-    ctracker.update(t, c_meas)
-
-    # rtracker.match_camera(t, c_meas)
-
-    # ctracker.update(t, c_meas)
-    # camera_tracks = ctracker.get_tracks()  # list of CameraTrack objects
-
-    # fusion.update(t, radar_tracks, camera_tracks)
+    ids = ctracker.update(t, c_meas)
+    rtracker.match_camera(t, ids)
 
     if len(c_meas) > 0:
         ret, frame = cap.read()
-        frame = draw_fusion_tracks(t, frame, radar_tracks, c_meas)
+        frame = draw_fusion_tracks(t, frame, radar_tracks, ctracker.trackers)
+        cv2.putText(frame, f"frame {ff}", (20, 40),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
+        ff += 1
         cv2.imshow("Fusion", frame)
+        writer.write(frame)
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
 cap.release()
+writer.release()
 cv2.destroyAllWindows()
 
-plot_tracks(rtracker.track_history.items())
+# plot_tracks(rtracker.track_history.items())

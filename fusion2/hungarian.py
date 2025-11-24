@@ -110,6 +110,41 @@ def build_cost_matrix2(tracks, c_meas):
 
     return cost
 
+def build_cost_matrix2(tracks, c_meas):
+    M = len(tracks)
+    N = len(c_meas)
+
+    cost = np.full((M, N), 1e9)  # initialize with big cost
+
+    for i, trk in enumerate(tracks):
+        track_pos = trk.kf.x[:2].flatten()
+        rx, ry = trk.project_to_pixel(track_pos[0], track_pos[1])
+
+        for j, rd in enumerate(c_meas):
+            x1, y1, x2, y2, id = rd
+            w = x2 - x1
+            h = y2 - y1
+            cx, cy = x1 + w/2, y1 + h/2
+
+            # compute center distance
+            dist = ((rx - cx)**2 + (ry - cy)**2)**0.5
+
+            # check if radar is inside camera bbox
+            inside = (x1 <= rx <= x2) and (y1 <= ry <= y2)
+
+            if inside:
+                # lowest cost
+                # conf_weight = 1 / (conf + 1e-6)
+                cst = 1 + 0.1 * dist # + conf_weight
+            else:
+                # large penalty + distance
+                cst = 1000 + dist
+
+            cost[i, j] = cst
+
+    return cost
+
+
 def associate_cam(tracks, c_meas):
     if len(tracks) == 0:
         return [], [], list(range(len(c_meas)))
