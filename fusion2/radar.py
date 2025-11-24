@@ -38,11 +38,11 @@ def hx_jab(state):
                      [-y/r2, x/r2, 0., 0.],
                      [y*(y*vx - x*vy)/r**3, x*(x*vy - vx*y)/r**3, x/r, y/r]])
 
-
 class RadarTrack:
     __id = 0
 
-    def __init__(self, ts, meas):
+    def __init__(self, ts, meas, H):
+        self.H = H
         RadarTrack.__id += 1
         self.id = RadarTrack.__id
         self.last_timestamp = ts
@@ -65,6 +65,8 @@ class RadarTrack:
             0.1**2,
         ])
 
+        self.cam_track = {}
+
     def predict(self, ts):
         dt = math.fabs((ts - self.last_timestamp).total_seconds())
         self.last_timestamp = ts
@@ -86,16 +88,30 @@ class RadarTrack:
     def is_expired(self, ts, threshold):
         return threshold <= (ts - self.time_since_update).total_seconds()
 
+    def project_to_pixel(self, x, y):
+        uv = self.H @ np.array([x, y, 1])
+        uv /= uv[2]
+        return int(uv[0]), int(uv[1])
+
+    def add_camera_track(self, t, c_meas):
+        self.cam_track[t] = c_meas
 
 class RadarTracker:
-    def __init__(self):
+    def __init__(self, H):
         self.active_tracks = []
         self.track_history = {}
+
+        self.H = H
+
+    def project_to_pixel(self, x, y):
+        uv = self.H @ np.array([x, y, 1])
+        uv /= uv[2]
+        return int(uv[0]), int(uv[1])
 
     def update(self, ts, detections):
         if len(self.active_tracks) == 0:
             for det in detections:
-                self.active_tracks.append(RadarTrack(ts, det))
+                self.active_tracks.append(RadarTrack(ts, det, self.H))
             return # no active tracks
 
         for trk in self.active_tracks:
@@ -117,9 +133,21 @@ class RadarTracker:
 
 
         for det_idx in unassigned_detections:
-            self.active_tracks.append(RadarTrack(ts, detections[det_idx]))
+            self.active_tracks.append(RadarTrack(ts, detections[det_idx], self.H))
 
         self.active_tracks = [
             trk for i, trk in enumerate(self.active_tracks)
             if i not in unassigned_tracks or not trk.is_expired(ts, 1/9.0)
         ]
+
+    def match_camera(self, ts, detections):
+        if len(self.active_tracks) == 0:
+            return # nothing to match
+
+        assignments, unassigned_tracks, unassigned_detections = associate_cam(self.active_tracks, detections)
+
+
+        for track_idx, det_idx in assignments:
+            track = self.active_tracks[track_idx]
+            detection = detections[det_idx]
+            track.add_camera_track(ts, detection)

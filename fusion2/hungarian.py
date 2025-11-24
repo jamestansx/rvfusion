@@ -91,3 +91,58 @@ def associate_tracks(tracks, radar_measurements):
             unassigned_measurements.append(m)
 
     return assignments, unassigned_tracks, unassigned_measurements
+
+def build_cost_matrix2(tracks, c_meas):
+    M = len(tracks)
+    N = len(c_meas)
+
+    cost = np.full((M, N), 1e9)  # initialize with big cost
+
+    for i, trk in enumerate(tracks):
+        track_pos = trk.kf.x[:2].flatten()  # assuming x, y are the first two states
+        pos = trk.project_to_pixel(track_pos[0], track_pos[1])
+        pos = np.array([pos[0], pos[1]])
+
+        for j, rd in enumerate(c_meas):
+            meas_pos = np.array([rd.x, rd.y])
+            dist = np.linalg.norm(pos - meas_pos)
+            cost[i, j] = dist
+
+    return cost
+
+def associate_cam(tracks, c_meas):
+    if len(tracks) == 0:
+        return [], [], list(range(len(c_meas)))
+
+    if len(c_meas) == 0:
+        return [], list(range(len(tracks))), []
+
+    # Build cost matrix
+    cost = build_cost_matrix2(tracks, c_meas)
+
+    # Solve assignment: returns row_indices, col_indices
+    row_ind, col_ind = linear_sum_assignment(cost)
+
+    assignments = []
+    unassigned_tracks = []
+    unassigned_measurements = []
+
+    # Check matched pairs
+    for r, c in zip(row_ind, col_ind):
+        if cost[r, c] > 1e9 or cost[r, c] > 100:  # This was gated out
+            unassigned_tracks.append(r)
+            unassigned_measurements.append(c)
+        else:
+            assignments.append((r, c))
+
+    # Remaining unassigned tracks
+    for t in range(len(tracks)):
+        if t not in [a[0] for a in assignments]:
+            unassigned_tracks.append(t)
+
+    # Remaining unassigned measurements
+    for m in range(len(c_meas)):
+        if m not in [a[1] for a in assignments]:
+            unassigned_measurements.append(m)
+
+    return assignments, unassigned_tracks, unassigned_measurements
