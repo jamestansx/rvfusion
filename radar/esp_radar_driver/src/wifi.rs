@@ -1,10 +1,13 @@
-use embassy_net::{Runner, StackResources};
+use alloc::format;
+use embassy_net::{tcp::TcpSocket, IpListenEndpoint, Runner, StackResources};
 use embassy_time::{Duration, Timer};
 use esp_hal::{peripherals, rng::Rng};
 use esp_println::println;
 use esp_radio::wifi::{
     ClientConfig, ModeConfig, WifiController, WifiDevice, WifiEvent, WifiStaState,
 };
+
+use embedded_io_async::Write;
 
 use crate::{PASSWORD, SSID, mk_static};
 
@@ -46,6 +49,58 @@ pub async fn init_wifi(
     }
 
     stack
+}
+
+#[embassy_executor::task]
+pub async fn tcp_task(stack: embassy_net::Stack<'static>) {
+    let mut rx_buffer = [0; 4096];
+    let mut tx_buffer = [0; 4096];
+
+    loop {
+        if stack.is_link_up() {
+            break;
+        }
+        Timer::after(Duration::from_millis(500)).await;
+    }
+    while !stack.is_config_up() {
+        Timer::after(Duration::from_millis(100)).await
+    }
+    stack
+        .config_v4()
+        .inspect(|c| println!("ipv4 config: {c:?}"));
+
+
+    let mut sock = TcpSocket::new(stack, &mut rx_buffer, &mut tx_buffer);
+    loop {
+        let r = sock
+            .accept(IpListenEndpoint {
+                addr: None,
+                port: 8080,
+            })
+            .await;
+        if let Err(e) = r {
+            println!("ERROR: {:?}", e);
+            continue;
+        }
+
+        let r = sock
+            .write(
+                b"HTTP/1.1 200 OK\r\n\
+                  cache-control: no-cache\r\n\
+                  access-control-allow-origin: *\r\n\
+                  access-control-expose-headers: *\r\n\
+                  \r\n",
+            )
+            .await;
+
+        let mut i = 0;
+        loop {
+            sock.write(format!("Hello World {i}\n").as_bytes()).await;
+            i += 1;
+            sock.flush().await;
+        }
+
+    }
 }
 
 #[embassy_executor::task]

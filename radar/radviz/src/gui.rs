@@ -43,7 +43,7 @@ impl eframe::App for RadViz {
 
                 let plot = Plot::new("radar_viz");
                 plot.show(ui, |plot_ui| {
-                    plot_ui.set_plot_bounds(PlotBounds::from_min_max([0.0, -15.0], [100.0, 10.0]));
+                    plot_ui.set_plot_bounds(PlotBounds::from_min_max([-15.0, 15.0], [10.0, 100.0]));
                     for v in x {
                         plot_ui.points(v);
                     }

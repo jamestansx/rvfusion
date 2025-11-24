@@ -61,9 +61,11 @@ async fn main(spawner: Spawner) {
 
     let rng = Rng::new();
     let rtc = &*mk_static!(Rtc<'static>, Rtc::new(pp.LPWR));
-    let stack = init_wifi(spawner, pp.WIFI, rng).await;
+    // let stack = init_wifi(spawner, pp.WIFI, rng).await;
 
-    init_ntp(spawner, stack, rtc).await;
+    // spawner.spawn(tcp_task(stack)).ok();
+
+    // init_ntp(spawner, stack, rtc).await;
 
     cfg_if::cfg_if! {
         if #[cfg(feature = "esp32")] {
@@ -76,7 +78,7 @@ async fn main(spawner: Spawner) {
     }
 
     let conf = Config::default().with_baudrate(115200);
-    let uart2 = Uart::new(port, conf)
+    let uart = Uart::new(port, conf)
         .unwrap()
         .with_tx(tx)
         .with_rx(rx)
@@ -87,6 +89,6 @@ async fn main(spawner: Spawner) {
         Signal::<CriticalSectionRawMutex, ()>::new()
     );
 
-    spawner.spawn(radar_reader(uart2, rtc)).ok();
+    spawner.spawn(radar_reader(uart, rtc)).ok();
     signal.signal(());
 }

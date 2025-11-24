@@ -1,6 +1,6 @@
 use std::{
     fs::File,
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, BufWriter, Write},
 };
 
 use crate::mr62::*;
@@ -28,7 +28,7 @@ impl Parser {
         }
     }
 
-    pub fn lex(&mut self, reader: BufReader<File>) {
+    pub fn lex(&mut self, reader: BufReader<File>) -> &mut Self {
         for line in reader.lines().map_while(Result::ok) {
             let line = line.split('|').map(|v| v.trim()).collect::<Vec<&str>>();
 
@@ -44,6 +44,8 @@ impl Parser {
                 raw_buf: Frame::to_bytes(body).unwrap(),
             });
         }
+
+        self
     }
 
     // TODO: Refactor it to consume a single frame at a time (non-blocking).
@@ -97,5 +99,31 @@ impl Parser {
                 }
             }
         }
+    }
+
+    pub fn save_measurements(&self, filename: &str) -> std::io::Result<()> {
+        let file = File::create(filename)?;
+        let mut writer = BufWriter::new(file);
+        writer.write_all("timestamp,id,x,y,range,azimuth,velocity\n".as_bytes())?;
+
+        for info in &self.outputs {
+            for target in &info.targets {
+                writer.write_all(
+                    format!(
+                        "{:.6},{},{:.2},{:.2},{:.2},{:.2},{:.2}\n",
+                        info.timestamp,
+                        target.id,
+                        target.x_coord(),
+                        target.y_coord(),
+                        target.range,
+                        target.azimuth,
+                        target.velocity,
+                    )
+                    .as_bytes(),
+                )?;
+            }
+        }
+
+        Ok(())
     }
 }

@@ -15,9 +15,11 @@ rustflags = [
 [env]
 ESP_LOG = "debug"
 # SSID = "Router_F5CA81"
-SSID = "AdvanLED_IOT"
-PASSWORD = "adviot123"
+# SSID = "AdvanLED_IOT"
+# PASSWORD = "adviot123"
 NTP_SERVER = "pool.ntp.org"
+SSID = "DT105_2.4GHz@unifi"
+PASSWORD = "112233DT"
 
 [unstable]
 build-std = ["core", "alloc"]
