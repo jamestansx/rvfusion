@@ -22,6 +22,8 @@ def create_video_writer(video_cap, output_filename):
     return writer
 
 def draw_fusion_tracks(ts, frame, tracks, c_meas):
+    print(ts, len(tracks))
+    print([ts in trk.cam_track for trk in tracks])
     for trk in tracks:
         if ts not in trk.cam_track:
             continue
@@ -49,13 +51,15 @@ def draw_fusion_tracks(ts, frame, tracks, c_meas):
         cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
 
     # for cam in c_meas:
-    #     xx = cam.get_state().astype(np.int64)[0]
-    #     # x, y, w, h = cam.x, cam.y, cam.w, cam.h
-    #     # x1 = int(x - w/2)
-    #     # x2 = int(x + w/2)
-    #     # y1 = int(y - h/2)
-    #     # y2 = int(y + h/2)
-    #     cv2.rectangle(frame, (xx[0], xx[1]), (xx[2], xx[3]), (255, 0, 0), 2)
+    #     # xx = cam.get_state().astype(np.int64)[0]
+    #     x, y, w, h = cam.x, cam.y, cam.w, cam.h
+    #     x1 = int(x - w/2)
+    #     x2 = int(x + w/2)
+    #     y1 = int(y - h/2)
+    #     y2 = int(y + h/2)
+    #     cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
+    #     cv2.putText(frame, f"ID {cam.id}", (x1 + 10, y1 - 10),
+    #                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
     return frame
 
 def plot_tracks(items):
@@ -74,6 +78,26 @@ def plot_tracks(items):
     plt.show()
 
 
+def save_tracks(items):
+    import csv
+
+    detections = []
+    for trk_id, history in items:
+        for data in history:
+            detections.append({
+                "Timestamp": data[0],
+                "id": trk_id,
+                "X": data[1],
+                "Y": data[2],
+            })
+
+    keys = ["Timestamp", "id", "X", "Y"]
+    with open("./radar_with_ids", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=keys)
+        writer.writeheader()
+        writer.writerows(detections)
+
+
 def pixel_to_world(Hinv, u, v):
     p = Hinv @ np.array([u, v, 1.0])
     if abs(p[2]) < 1e-9:
@@ -82,44 +106,46 @@ def pixel_to_world(Hinv, u, v):
     return float(p[0]), float(p[1]), True
 
 # -- main --
+# H = np.load("./homography_measurements_20251031T172352-915530Z.npz")["H"]
 H = np.load("./homography_new_calibration.npz")["H"]
 H_inv = np.linalg.inv(H)
-VIDEO_PATH = "../fusion/data/2025-11-08T18:04:57.886515/camera_frames.mkv"
+# VIDEO_PATH = "/home/jamestansx/Projects/rvfusion/fusion/20251031T172352-915530Z_part000.mkv"
+VIDEO_PATH = "/home/jamestansx/Projects/rvfusion/fusion/data/2025-11-08T18:04:57.886515/camera_frames.mkv"
 
 rtracker = RadarTracker(H)
 ctracker = CameraTracker()
 
 cap = cv2.VideoCapture(VIDEO_PATH)
-writer = create_video_writer(cap, "output.mp4")
+# writer = create_video_writer(cap, "output3.mp4")
 
 ev = TimeEvent()
+# ev.parse_cam_csv("./tracker_measa.csv")
+# ev.parse_radar_csv("./frames_latest_2.csv")
+# ev.read_key_frames("./20251031T172352-915530Z_time.log")
 ev.parse_cam_csv("./cam_tracker.csv")
 ev.parse_radar_csv("./frames_latest.csv")
 ev.read_key_frames("./frame_dt.txt")
 
-ff = 1
 for t in sorted(ev):
     r_meas = ev.get_measurements(t, Source.Radar)
     c_meas = ev.get_measurements(t, Source.Vision)
 
-    rtracker.update(t, r_meas)
-    radar_tracks = rtracker.active_tracks  # list
-
     ids = ctracker.update(t, c_meas)
+
+    rtracker.update(t, r_meas)
     rtracker.match_camera(t, ids)
 
-    if len(c_meas) > 0:
+    if ev.is_key_frame(t):
         ret, frame = cap.read()
-        frame = draw_fusion_tracks(t, frame, radar_tracks, ctracker.trackers)
-        cv2.putText(frame, f"frame {ff}", (20, 40),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-        ff += 1
+        frame = draw_fusion_tracks(t, frame, rtracker.active_tracks, ctracker.trackers)
+        # frame = draw_fusion_tracks(t, frame, radar_tracks, c_meas)
         cv2.imshow("Fusion", frame)
-        writer.write(frame)
+        # writer.write(frame)
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break
 cap.release()
-writer.release()
+# writer.release()
 cv2.destroyAllWindows()
 
-# plot_tracks(rtracker.track_history.items())
+plot_tracks(rtracker.track_history.items())
+save_tracks(rtracker.track_history.items())

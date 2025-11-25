@@ -8,7 +8,7 @@ from filterpy.common import Q_discrete_white_noise
 from hungarian import *
 
 def process_noise(dt):
-    return Q_discrete_white_noise(2, dt=dt, order_by_dim=False, block_size=2, var=0.9**2)
+    return Q_discrete_white_noise(2, dt=dt, order_by_dim=False, block_size=2, var=10**2)
 
 def F(dt):
     return np.array([[1., 0., dt, 0.],
@@ -90,13 +90,13 @@ class RadarTrack:
         return threshold <= (ts - self.time_since_update).total_seconds()
 
     def project_to_pixel(self, x, y):
-        # uv = self.H @ np.array([x, y, 1])
-        # uv /= uv[2]
-        # return int(uv[0]), int(uv[1])
-        pt = np.array([[x, y]], dtype=np.float32).reshape(-1,1,2)
-        projected = cv2.perspectiveTransform(pt, self.H)
-        x, y = projected[0,0]
-        return x, y
+        uv = self.H @ np.array([x, y, 1])
+        uv /= uv[2]
+        return int(uv[0]), int(uv[1])
+        # pt = np.array([[x, y]], dtype=np.float32).reshape(-1,1,2)
+        # projected = cv2.perspectiveTransform(pt, self.H)
+        # x, y = projected[0,0]
+        # return x, y
 
 
     def add_camera_track(self, t, c_meas):

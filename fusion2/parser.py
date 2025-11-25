@@ -54,6 +54,9 @@ class TimeEvent(dict):
     def get_measurements(self, ts, source):
         return [v.data for v in self[ts] if v.type == source]
 
+    def is_key_frame(self, ts):
+        return ts in self.key_frames
+
     def read_key_frames(self, path):
         if not os.path.exists(path):
             raise FileNotFoundError(f"Radar CSV not found: {path}")
