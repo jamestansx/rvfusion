@@ -3,3 +3,5 @@ target/
 # Radar measurement
 log.*
 *.png
+*.jpg
+*.mkv
