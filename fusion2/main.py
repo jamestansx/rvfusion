@@ -1,151 +1,103 @@
-from parser import *
-from radar import *
-from camera import *
-from fusion import FusionTracker
-from sort import *
 import cv2
+import numpy as np
 
-import matplotlib.pyplot as plt
+from lib.camera import CameraTracker
+from lib.dbscan import deduplicate_radars_dbscan
+from lib.parser import Source, TimeEvent
+from lib.radar import RadarTracker, RadarTracker2, RadarCluster
+from lib.video import create_video_writer
 
-def create_video_writer(video_cap, output_filename):
+if __name__ == "__main__":
+    # TODO: config read from toml file
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-radar",    required=True, help="Radar detection csv path")
+    parser.add_argument("-camera",   required=True, help="camera detection csv path")
+    parser.add_argument("-video",    required=True, help="Video path")
+    parser.add_argument("-calib",    required=True, help="Homography calibration npz path")
+    parser.add_argument("-keyframe", required=True, help="Frame time log path")
+    parser.add_argument("-o", "--output", help="video output path")
+    parser.add_argument("-v", "--visualize", action="store_true", help="Show visualization")
+    args = parser.parse_args()
 
-    # grab the width, height, and fps of the frames in the video stream.
-    frame_width = int(video_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-    frame_height = int(video_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    fps = int(video_cap.get(cv2.CAP_PROP_FPS))
+    if args.visualize or args.output is not None:
+        cap = cv2.VideoCapture(args.video)
+    H = np.load(args.calib)["H"]
 
-    # initialize the FourCC and a video writer object
-    fourcc = cv2.VideoWriter_fourcc(*'MP4V')
-    writer = cv2.VideoWriter(output_filename, fourcc, fps,
-                             (frame_width, frame_height))
+    writer = None
+    if args.output is not None:
+        writer = create_video_writer(cap, args.output)
 
-    return writer
+    ev = TimeEvent()
+    ev.parse_cam_csv(args.camera)
+    ev.parse_radar_csv(args.radar)
+    ev.read_key_frames(args.keyframe)
 
-def draw_fusion_tracks(ts, frame, tracks, c_meas):
-    print(ts, len(tracks))
-    print([ts in trk.cam_track for trk in tracks])
-    for trk in tracks:
-        if ts not in trk.cam_track:
-            continue
-        cam = trk.cam_track[ts]
-        pos = trk.kf.x
-        xg = pos[0, 0]
-        yg = pos[1, 0]
+    rtracker = RadarTracker(H)
+    ctracker = CameraTracker()
+    rt = RadarTracker2(process_var=0.9**2, gate_prob=1.0, max_miss_seconds=1/2.0)
 
-        u, v = trk.project_to_pixel(xg, yg)
-        u, v = int(u), int(v)
+    # TODO: build different test cases (scenarios)
+    for t in sorted(ev):
+        r_meas = ev.get_measurements(t, Source.Radar)
+        c_meas = ev.get_measurements(t, Source.Vision)
 
-        # Draw point
-        cv2.circle(frame, (u, v), 6, (0, 255, 0), 2)
+        # TODO: preprocess radar measurements
+        cluster = []
+        merged = deduplicate_radars_dbscan(r_meas, eps_meters=5.0, min_samples=2)
+        for m in merged:
+            x, p, _ = m
+            cluster.append(RadarCluster(x_vec=x, P=p, members=[], timestamp=t))
 
-        # Track ID
-        cv2.putText(frame, f"ID {trk.id}", (u + 10, v - 10),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-
-        x1, y1, x2, y2, id = cam
-        # x, y, w, h = cam.x, cam.y, cam.w, cam.h
-        x1 = int(x1)
-        x2 = int(x2)
-        y1 = int(y1)
-        y2 = int(y2)
-        cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
-
-    # for cam in c_meas:
-    #     # xx = cam.get_state().astype(np.int64)[0]
-    #     x, y, w, h = cam.x, cam.y, cam.w, cam.h
-    #     x1 = int(x - w/2)
-    #     x2 = int(x + w/2)
-    #     y1 = int(y - h/2)
-    #     y2 = int(y + h/2)
-    #     cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
-    #     cv2.putText(frame, f"ID {cam.id}", (x1 + 10, y1 - 10),
-    #                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
-    return frame
-
-def plot_tracks(items):
-    plt.figure(figsize=(10, 6))
-    for trk_id, history in items:
-        # history is list of (timestamp, x, y)
-        xs = [pos[1] for pos in history]
-        ys = [pos[2] for pos in history]
-        plt.plot(xs, ys, marker='o', markersize=1, label=f'Track {trk_id}')
-
-    plt.xlabel('X Position')
-    plt.ylabel('Y Position')
-    plt.title('Track trajectories')
-    plt.legend()
-    plt.grid(True)
-    plt.show()
+        rt.update(cluster, t)
 
 
-def save_tracks(items):
-    import csv
+        # !fusion tracking here!
+        rids = rtracker.update(t, r_meas)
+        if ev.is_key_frame(t):
+            ids = ctracker.update(t, c_meas)
+            # rtracker.match_camera(t, ids)
+        # fusion tracking end
 
-    detections = []
-    for trk_id, history in items:
-        for data in history:
-            detections.append({
-                "Timestamp": data[0],
-                "id": trk_id,
-                "X": data[1],
-                "Y": data[2],
-            })
+        # draw frame
+        if args.visualize and ev.is_key_frame(t):
+            ret, frame = cap.read()
 
-    keys = ["Timestamp", "id", "X", "Y"]
-    with open("./radar_with_ids", "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=keys)
-        writer.writeheader()
-        writer.writerows(detections)
+            for trk in rtracker.active_tracks:
+                trk.annontate_frame(frame)
+
+            # for trk in rt.get_active_tracks():
+            #     x, _ = trk.get_state()
+            #
+            #     x, y = x[0:2, 0]
+            #     uv = H @ np.array([x, y, 1])
+            #     uv /= uv[2]
+            #     u, v = int(uv[0]), int(uv[1])
+            #     color = (0, 0, 255)
+            #     cv2.circle(frame, (u, v), 5, color, 2)
+            #     cv2.putText(frame, f"id {trk.id}", (u, v-10),
+            #             cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
 
 
-def pixel_to_world(Hinv, u, v):
-    p = Hinv @ np.array([u, v, 1.0])
-    if abs(p[2]) < 1e-9:
-        return None, None, False
-    p = p / p[2]
-    return float(p[0]), float(p[1]), True
+            for v in ids:
+                x1, y1, x2, y2, id = v.astype(int)
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
+                cv2.putText(frame, f"id {id}", (x1, y1 - 10),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 0, 0), 2)
 
-# -- main --
-# H = np.load("./homography_measurements_20251031T172352-915530Z.npz")["H"]
-H = np.load("./homography_new_calibration.npz")["H"]
-H_inv = np.linalg.inv(H)
-# VIDEO_PATH = "/home/jamestansx/Projects/rvfusion/fusion/20251031T172352-915530Z_part000.mkv"
-VIDEO_PATH = "/home/jamestansx/Projects/rvfusion/fusion/data/2025-11-08T18:04:57.886515/camera_frames.mkv"
+            # draw frame, optionally save the frame
+            cv2.imshow("Fusion", frame)
+            if writer is not None:
+                writer.write(frame)
+            if cv2.waitKey(1) & 0xFF == ord('q'):
+                break
 
-rtracker = RadarTracker(H)
-ctracker = CameraTracker()
+    # cleanup
+    if writer is not None or args.visualize:
+        cap.release()
+    if writer is not None:
+        writer.release()
+    cv2.destroyAllWindows()
 
-cap = cv2.VideoCapture(VIDEO_PATH)
-# writer = create_video_writer(cap, "output3.mp4")
-
-ev = TimeEvent()
-# ev.parse_cam_csv("./tracker_measa.csv")
-# ev.parse_radar_csv("./frames_latest_2.csv")
-# ev.read_key_frames("./20251031T172352-915530Z_time.log")
-ev.parse_cam_csv("./cam_tracker.csv")
-ev.parse_radar_csv("./frames_latest.csv")
-ev.read_key_frames("./frame_dt.txt")
-
-for t in sorted(ev):
-    r_meas = ev.get_measurements(t, Source.Radar)
-    c_meas = ev.get_measurements(t, Source.Vision)
-
-    ids = ctracker.update(t, c_meas)
-
-    rtracker.update(t, r_meas)
-    rtracker.match_camera(t, ids)
-
-    if ev.is_key_frame(t):
-        ret, frame = cap.read()
-        frame = draw_fusion_tracks(t, frame, rtracker.active_tracks, ctracker.trackers)
-        # frame = draw_fusion_tracks(t, frame, radar_tracks, c_meas)
-        cv2.imshow("Fusion", frame)
-        # writer.write(frame)
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
-cap.release()
-# writer.release()
-cv2.destroyAllWindows()
-
-plot_tracks(rtracker.track_history.items())
-save_tracks(rtracker.track_history.items())
+    # plot_tracks(rtracker.track_history.items())
+    # save_tracks(rtracker.track_history.items())

@@ -1,4 +1,3 @@
-# fusion.py
 """
 Fusion tracker that consumes *track outputs* from your RadarTracker and CameraTracker.
 
@@ -23,7 +22,7 @@ from filterpy.common import Q_discrete_white_noise
 from datetime import datetime
 
 # You already have radar.py with hx and hx_jab and RadarTrack.kf
-import radar   # expects radar.hx and radar.hx_jab exist
+import lib.radar   # expects radar.hx and radar.hx_jab exist
 
 
 # -------------------------

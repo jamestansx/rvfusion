@@ -5,3 +5,6 @@ log.*
 *.png
 *.jpg
 *.mkv
+
+# python cache
+__pycache__/

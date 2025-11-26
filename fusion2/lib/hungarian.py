@@ -1,17 +1,17 @@
 import numpy as np
 
 from datetime import timedelta
-from scipy.optimize import linear_sum_assignment
 from scipy.stats import chi2
+from scipy.optimize import linear_sum_assignment
 
-import radar
+from lib.radar import hx
 
 def radar_to_measurement(r):
     return np.array([r.range, r.radian(), r.velocity]).reshape(-1, 1)
 
 def mahalanobis_distance(track, z):
     # Predicted measurement: z_hat = H * x_prior
-    z_hat = radar.hx(track.kf.x)
+    z_hat = hx(track.kf.x)
 
     # Innovation
     y = z.reshape(3, 1) - z_hat  # (dim_z, 1)
