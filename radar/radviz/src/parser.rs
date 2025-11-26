@@ -110,7 +110,7 @@ impl Parser {
             for target in &info.targets {
                 writer.write_all(
                     format!(
-                        "{:.6},{},{:.2},{:.2},{:.2},{:.2},{:.2}\n",
+                        "{:.6},{},{:.2},{:.2},{:.2},{:.2},{:.2},{:?}\n",
                         info.timestamp,
                         target.id,
                         target.x_coord(),
@@ -118,6 +118,7 @@ impl Parser {
                         target.range,
                         target.azimuth,
                         target.velocity,
+                        target.flag,
                     )
                     .as_bytes(),
                 )?;
